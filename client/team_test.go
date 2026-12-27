@@ -182,14 +182,15 @@ func (s *Suite) TestAssignUserToTeam() {
 		return err
 	})
 
-	// API returns status 403 when the team or user is not found.
+	// API returns status 403 for several reasons. Only its message tells them
+	// apart, so the message must reach the caller.
 	u = s.client.BaseURL + pathTeamUser
 	u = strings.ReplaceAll(u, "{teamID}", strconv.Itoa(teamID))
 	u = strings.ReplaceAll(u, "{userID}", "0")
 	r = responderFromFixture("team/assign_user_not_found.json", http.StatusForbidden)
 	httpmock.RegisterResponder("PUT", u, r)
 	err = s.client.AssignUserToTeam(teamID, 0) // non-existent user
-	s.Equal(ErrNotFound, err)
+	s.Equal(&ErrorResult{Err: 1, Message: "User not found for this account"}, err)
 }
 
 // TestIsUserAssignedToTeam tests if a user is assigned to a Rollbar team.
