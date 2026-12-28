@@ -243,14 +243,13 @@ func (s *Suite) TestRemoveUserFromTeam() {
 		return err
 	})
 
-	// API returns status 422 when the team or user is not found.
-	u = s.client.BaseURL + pathTeamUser
-	u = strings.ReplaceAll(u, "{teamID}", strconv.Itoa(teamID))
-	u = strings.ReplaceAll(u, "{userID}", "0")
-	r = responderFromFixture("team/remove_user_not_found.json", http.StatusUnprocessableEntity)
+	// API returns status 422 when it could not process the request. The user may
+	// still be on the team, so this must not look like ErrNotFound.
+	failed := ErrorResult{Err: 1, Message: "could not process request"}
+	r = httpmock.NewJsonResponderOrPanic(http.StatusUnprocessableEntity, failed)
 	httpmock.RegisterResponder("DELETE", u, r)
-	err = s.client.RemoveUserFromTeam(0, teamID) // non-existent user
-	s.Equal(ErrNotFound, err)
+	err = s.client.RemoveUserFromTeam(userID, teamID)
+	s.Equal(&failed, err)
 }
 
 // TestListCustomTeams tests listing custom defined teams.
