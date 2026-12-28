@@ -78,3 +78,69 @@ func TestResourceTeamUserDelete(t *testing.T) {
 		})
 	}
 }
+
+// TestResourceTeamUserOldUserID checks that refreshing and then destroying a
+// rollbar_team_user takes away the access of the person who has the email now,
+// when state holds the ID of a user who is not on the team.
+func TestResourceTeamUserOldUserID(t *testing.T) {
+	const (
+		email          = "jane@example.com"
+		oldMembership  = client.DefaultBaseURL + "/api/1/team/676971/user/111"
+		teamInvitesURL = client.DefaultBaseURL + "/api/1/team/676971/invites"
+		inviteURL      = client.DefaultBaseURL + "/api/1/invite/7"
+	)
+	notFound := httpmock.NewStringResponder(http.StatusNotFound, "")
+	noUsers := jsonResult(map[string]interface{}{"users": []client.User{}})
+	pending := []client.Invitation{{ID: 7, TeamID: testTeamID, ToEmail: email, Status: "pending"}}
+
+	tests := map[string]struct {
+		users       httpmock.Responder // default: the email has a new user
+		membership  httpmock.Responder // of the new user
+		invitations []client.Invitation
+		removed     string // request that takes the access away
+		fails       bool
+	}{
+		"registered again, on the team":     {membership: jsonResult(nil), removed: "DELETE " + membershipURL},
+		"registered again, not on the team": {membership: notFound},
+		"invited again":                     {users: noUsers, invitations: pending, removed: "DELETE " + inviteURL},
+		"gone":                              {users: noUsers},
+		"user lookup fails":                 {users: failure(), fails: true},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			meta := mockUserAPI(t)
+			if tc.users != nil {
+				httpmock.RegisterResponder("GET", usersURL, tc.users)
+			}
+			if tc.membership != nil {
+				httpmock.RegisterResponder("GET", membershipURL, tc.membership)
+			}
+			httpmock.RegisterResponder("GET", oldMembership, notFound)
+			httpmock.RegisterResponderWithQuery("GET", teamInvitesURL, "page=1", jsonResult(tc.invitations))
+			httpmock.RegisterResponderWithQuery("GET", teamInvitesURL, "page=2", jsonResult([]client.Invitation{}))
+			httpmock.RegisterResponder("DELETE", inviteURL, jsonResult(nil))
+
+			d := schema.TestResourceDataRaw(t, resourceTeamUser().Schema, map[string]interface{}{
+				"team_id": testTeamID,
+				"email":   email,
+			})
+			mustSet(d, "user_id", oldUserID)
+			d.SetId(teamUserID(testTeamID, email))
+
+			diags := resourceTeamUserRead(context.Background(), d, meta)
+
+			assert.Equal(t, tc.fails, diags.HasError())
+			if tc.fails {
+				assert.NotEmpty(t, d.Id())
+				return
+			}
+			if tc.removed == "" {
+				assert.Empty(t, d.Id())
+				return
+			}
+			assert.NotEmpty(t, d.Id())
+			assert.False(t, resourceTeamUserDelete(context.Background(), d, meta).HasError())
+			assert.Equal(t, 1, httpmock.GetCallCountInfo()[tc.removed])
+		})
+	}
+}
