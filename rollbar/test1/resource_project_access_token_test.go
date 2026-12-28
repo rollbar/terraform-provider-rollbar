@@ -33,6 +33,7 @@ import (
 	"github.com/rollbar/terraform-provider-rollbar/client"
 	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func (s *AccSuite) TestAccTokenImportInvalidID() {
@@ -383,6 +384,9 @@ func (s *AccSuite) TestAccTokenCreateWithNonExistentProjectID() {
 // token with Terraform; then deleting it via API, before re-applying Terraform
 // configuration.
 func (s *AccSuite) TestAccTokenDeleteOnAPIBeforeApply() {
+	// Parallel tests share the suite, so s.T() can belong to another test by the
+	// time PreConfig runs.
+	require := require.New(s.T())
 	projectResourceName := "rollbar_project.test"
 	tokenResourceName := "rollbar_project_access_token.test"
 	// FIXME: Why does adding this suffix to s.randName make this test pass,
@@ -421,24 +425,22 @@ func (s *AccSuite) TestAccTokenDeleteOnAPIBeforeApply() {
 					c := client.NewClient(client.DefaultBaseURL, os.Getenv("ROLLBAR_API_KEY"))
 					var projectID int
 					projects, err := c.ListProjects()
-					s.Nil(err)
+					require.NoError(err)
 					for _, p := range projects {
 						if p.Name == projectName {
 							projectID = p.ID
 						}
 					}
-					s.NotZero(projectID)
-					tokens, err := c.ListProjectAccessTokens(projectID)
-					s.Nil(err)
-					for _, t := range tokens {
-						if t.Name == "test-token" {
-							err = c.DeleteProjectAccessToken(projectID, t.AccessToken)
-							s.Nil(err)
-							log.Info().
-								Str("token", t.AccessToken).
-								Msg("Deleted token from API before re-applying Terraform config")
-						}
-					}
+					require.NotZero(projectID)
+					token, err := c.ReadProjectAccessTokenByName(projectID, "test-token")
+					require.NoError(err)
+					// The API lists v2 tokens without their access_token value
+					require.NotEmpty(token.PublicID)
+					err = c.DeleteProjectAccessToken(projectID, token.PublicID)
+					require.NoError(err)
+					log.Info().
+						Str("public_id", token.PublicID).
+						Msg("Deleted token from API before re-applying Terraform config")
 				},
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
