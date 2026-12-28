@@ -240,7 +240,11 @@ func resourceUserRemoveTeams(args resourceUserAddRemoveTeamsArgs) error {
 	// Leave teams
 	if args.userID != 0 {
 		l.Debug().Msg("Removing registered user from teams")
-		currentTeams, _ := args.client.ListUserTeams(args.userID)
+		currentTeams, err := args.client.ListUserTeams(args.userID)
+		if err != nil && err != client.ErrNotFound {
+			l.Err(err).Msg(errMsg)
+			return err
+		}
 		for _, t := range currentTeams {
 			if teamsToLeave[t.ID] {
 				err := args.client.RemoveUserFromTeam(args.userID, t.ID)
@@ -389,7 +393,12 @@ func resourceUserDelete(_ context.Context, d *schema.ResourceData, meta interfac
 	// Try to get user ID
 	userID := d.Get("user_id").(int)
 	if userID == 0 {
-		userID, _ = c.FindUserID(email)
+		var err error
+		userID, err = c.FindUserID(email)
+		if err != nil && err != client.ErrNotFound {
+			l.Err(err).Send()
+			return diag.FromErr(err)
+		}
 	}
 
 	teamsCurrent, err := resourceUserCurrentTeams(c, email, userID, false)

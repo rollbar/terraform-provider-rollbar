@@ -24,6 +24,7 @@ package client
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 )
@@ -131,7 +132,9 @@ func (c *RollbarAPIClient) FindUserID(email string) (int, error) {
 		return 0, err
 	}
 	if len(users) > 0 {
-		if users[0].Email == email {
+		// The API ignores case when it looks up an email, and returns the email as
+		// Rollbar stores it.
+		if strings.EqualFold(users[0].Email, email) {
 			l.Debug().Int("user_id", users[0].ID).Msg("Found user")
 			return users[0].ID, nil
 		}
