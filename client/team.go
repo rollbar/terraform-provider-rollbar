@@ -218,12 +218,6 @@ func (c *RollbarAPIClient) AssignUserToTeam(teamID, userID int) error {
 	}
 	err = errorFromResponse(resp)
 	if err != nil {
-		// API returns status `403 Forbidden` on invalid user to team assignment
-		// https://github.com/rollbar/terraform-provider-rollbar/issues/66
-		if resp.StatusCode() == http.StatusForbidden {
-			l.Err(err).Msg("Team or user not found")
-			return ErrNotFound
-		}
 		l.Err(err).Msg("Error assigning user to team")
 		return err
 	}
