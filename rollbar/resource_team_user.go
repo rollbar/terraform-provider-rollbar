@@ -209,7 +209,8 @@ func resourceTeamUserRead(_ context.Context, d *schema.ResourceData, meta interf
 		}
 		var invite client.Invitation
 		for _, i := range invitations {
-			if i.ToEmail == email {
+			// The API stores invited emails in lowercase
+			if strings.EqualFold(i.ToEmail, email) {
 				invite = i
 			}
 		}
