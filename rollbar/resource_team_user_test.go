@@ -163,3 +163,38 @@ func TestResourceTeamUserReadInvited(t *testing.T) {
 	assert.NotEmpty(t, d.Id())
 	assert.NotContains(t, d.State().Attributes, "user_id")
 }
+
+// TestResourceTeamUserReadTeamDeleted checks that refreshing a
+// rollbar_team_user drops it from state when its team no longer exists, and that
+// other errors from the invitation list stay visible.
+func TestResourceTeamUserReadTeamDeleted(t *testing.T) {
+	notFound := httpmock.NewStringResponder(http.StatusNotFound, "")
+	tests := map[string]struct {
+		userID      int
+		invitations httpmock.Responder
+		fails       bool
+	}{
+		"team deleted, had a user":        {userID: oldUserID, invitations: notFound},
+		"team deleted, had an invitation": {invitations: notFound},
+		"invitation list fails":           {userID: oldUserID, invitations: failure(), fails: true},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			meta := mockUserAPI(t)
+			httpmock.RegisterResponder("GET", usersURL, jsonResult(map[string]interface{}{"users": []client.User{}}))
+			httpmock.RegisterResponder("GET", client.DefaultBaseURL+"/api/1/team/676971/user/111", notFound)
+			httpmock.RegisterResponder("GET", client.DefaultBaseURL+"/api/1/team/676971/invites", tc.invitations)
+			d := schema.TestResourceDataRaw(t, resourceTeamUser().Schema, map[string]interface{}{
+				"team_id": testTeamID,
+				"email":   "jane@example.com",
+			})
+			mustSet(d, "user_id", tc.userID)
+			d.SetId(teamUserID(testTeamID, "jane@example.com"))
+
+			diags := resourceTeamUserRead(context.Background(), d, meta)
+
+			assert.Equal(t, tc.fails, diags.HasError())
+			assert.Equal(t, tc.fails, d.Id() != "")
+		})
+	}
+}

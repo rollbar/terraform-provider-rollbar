@@ -216,6 +216,11 @@ func resourceTeamUserRead(_ context.Context, d *schema.ResourceData, meta interf
 	} else {
 		// Check if user is invited to the team
 		invitations, err := c.ListPendingInvitations(teamID)
+		if err == client.ErrNotFound {
+			l.Debug().Msg("Team not found - removed from state")
+			d.SetId("")
+			return nil
+		}
 		if err != nil {
 			l.Err(err).Msg("Error checking if user has pending invitation.")
 			return diag.FromErr(err)
