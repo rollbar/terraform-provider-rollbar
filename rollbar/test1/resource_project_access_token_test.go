@@ -389,12 +389,7 @@ func (s *AccSuite) TestAccTokenDeleteOnAPIBeforeApply() {
 	require := require.New(s.T())
 	projectResourceName := "rollbar_project.test"
 	tokenResourceName := "rollbar_project_access_token.test"
-	// FIXME: Why does adding this suffix to s.randName make this test pass,
-	//  while using bare s.randName causes failure?  Could it be a Testify
-	//  issue, where s.randName is not actually unique for each test in the
-	//  suite?
-	//  https://github.com/rollbar/terraform-provider-rollbar/issues/160
-	projectName := s.randName + "-0"
+	projectName := s.randName
 	// language=hcl
 	tmpl := `
 		resource "rollbar_project" "test" {

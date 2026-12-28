@@ -31,6 +31,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/rollbar/terraform-provider-rollbar/client"
 	"github.com/rs/zerolog/log"
+	"github.com/stretchr/testify/require"
 )
 
 func init() {
@@ -235,6 +236,10 @@ func (s *AccSuite) TestAccProjectRemoveTeam() {
 // Terraform; then deleting the project via API before re-applying Terraform
 // configuration.
 func (s *AccSuite) TestAccProjectDeleteOnAPIBeforeApply() {
+	// Parallel tests share the suite, so s.T() and s.randName can belong to
+	// another test by the time PreConfig runs.
+	require := require.New(s.T())
+	projectName := s.randName
 	rn := "rollbar_project.test"
 	// language=hcl
 	tmpl := `
@@ -242,7 +247,7 @@ func (s *AccSuite) TestAccProjectDeleteOnAPIBeforeApply() {
 			name = "%s"
 		}
 	`
-	config := fmt.Sprintf(tmpl, s.randName)
+	config := fmt.Sprintf(tmpl, projectName)
 	resource.ParallelTest(s.T(), resource.TestCase{
 		PreCheck: func() { s.preCheck() },
 		//ProviderFactories: testAccProviderFactories(),
@@ -258,24 +263,27 @@ func (s *AccSuite) TestAccProjectDeleteOnAPIBeforeApply() {
 				PreConfig: func() {
 					c := client.NewClient(client.DefaultBaseURL, os.Getenv("ROLLBAR_API_KEY"))
 					projects, err := c.ListProjects()
-					s.Nil(err)
+					require.NoError(err)
+					deleted := false
 					for _, p := range projects {
-						if p.Name == s.randName {
+						if p.Name == projectName {
 							err = c.DeleteProject(p.ID)
-							s.Nil(err)
+							require.NoError(err)
+							deleted = true
 							log.Info().
-								Str("project_name", s.randName).
+								Str("project_name", projectName).
 								Int("project_id", p.ID).
 								Msg("Deleted project from API before re-applying Terraform config")
 						}
 					}
+					require.True(deleted, "project not found in project list")
 				},
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					s.checkResourceStateSanity(rn),
-					s.checkProjectExists(rn, s.randName),
+					s.checkProjectExists(rn, projectName),
 					s.checkProjectInProjectList(rn),
-					resource.TestCheckResourceAttr(rn, "name", s.randName),
+					resource.TestCheckResourceAttr(rn, "name", projectName),
 				),
 			},
 		},
