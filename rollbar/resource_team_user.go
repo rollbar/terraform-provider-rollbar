@@ -166,8 +166,19 @@ func resourceTeamUserRead(_ context.Context, d *schema.ResourceData, meta interf
 	c := meta.(map[string]*client.RollbarAPIClient)[schemaKeyToken]
 	c.SetHeaderResource(rollbarTeamUser)
 
-	// If user ID is not in state, try to query it from Rollbar
-	if userID == 0 {
+	stateUserID := userID
+	assigned := false
+	if stateUserID != 0 {
+		assigned, err = c.IsUserAssignedToTeam(teamID, stateUserID)
+		if err != nil {
+			l.Err(err).Msg("Error checking if user is assigned to team.")
+			return diag.FromErr(err)
+		}
+	}
+
+	// Without a user ID that is on the team, look up the email. A person who was
+	// deleted and registered again has a new ID.
+	if !assigned {
 		userID, err = c.FindUserID(email)
 		switch err {
 		case nil:
@@ -180,6 +191,9 @@ func resourceTeamUserRead(_ context.Context, d *schema.ResourceData, meta interf
 			mustSet(d, "status", "registered")
 		case client.ErrNotFound:
 			l.Debug().Msg("No registered user found")
+			if stateUserID != 0 {
+				mustSet(d, "user_id", 0)
+			}
 			mustSet(d, "status", "invited")
 		default:
 			l.Err(err).Send()
@@ -188,21 +202,25 @@ func resourceTeamUserRead(_ context.Context, d *schema.ResourceData, meta interf
 	}
 
 	if userID != 0 {
-		// Check if user is assigned to the team
-		assigned, err := c.IsUserAssignedToTeam(teamID, userID)
-		if err != nil {
-			l.Err(err).Msg("Error checking if user is assigned to team.")
-			return diag.FromErr(err)
+		if userID != stateUserID {
+			assigned, err = c.IsUserAssignedToTeam(teamID, userID)
+			if err != nil {
+				l.Err(err).Msg("Error checking if user is assigned to team.")
+				return diag.FromErr(err)
+			}
 		}
-		if assigned {
-			mustSet(d, "team_id", teamID)
-		} else {
+		if !assigned {
 			d.SetId("")
 		}
 		_ = d.Set("invite_id", nil)
 	} else {
 		// Check if user is invited to the team
 		invitations, err := c.ListPendingInvitations(teamID)
+		if err == client.ErrNotFound {
+			l.Debug().Msg("Team not found - removed from state")
+			d.SetId("")
+			return nil
+		}
 		if err != nil {
 			l.Err(err).Msg("Error checking if user has pending invitation.")
 			return diag.FromErr(err)
@@ -215,6 +233,9 @@ func resourceTeamUserRead(_ context.Context, d *schema.ResourceData, meta interf
 			}
 		}
 		mustSet(d, "invite_id", invite.ID)
+		if invite.ID == 0 && stateUserID != 0 {
+			d.SetId("") // The user left the team and is not invited again
+		}
 	}
 	// Ensure team_id and email are set, they may be missing when importing.
 	mustSet(d, "team_id", teamID)

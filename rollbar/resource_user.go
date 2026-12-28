@@ -390,39 +390,53 @@ func resourceUserDelete(_ context.Context, d *schema.ResourceData, meta interfac
 	c := meta.(map[string]*client.RollbarAPIClient)[schemaKeyToken]
 	c.SetHeaderResource(rollbarUser)
 
-	// Try to get user ID
-	userID := d.Get("user_id").(int)
-	if userID == 0 {
-		var err error
-		userID, err = c.FindUserID(email)
-		if err != nil && err != client.ErrNotFound {
+	userIDs, err := resourceUserIDsToRemove(c, email, d.Get("user_id").(int))
+	if err != nil {
+		l.Err(err).Send()
+		return diag.FromErr(err)
+	}
+	for _, userID := range userIDs {
+		teamsCurrent, err := resourceUserCurrentTeams(c, email, userID, false)
+		if err != nil {
 			l.Err(err).Send()
 			return diag.FromErr(err)
 		}
-	}
-
-	teamsCurrent, err := resourceUserCurrentTeams(c, email, userID, false)
-	if err != nil {
-		l.Err(err).Send()
-		return diag.FromErr(err)
-	}
-	teamsExpected := make(map[int]bool) // Empty
-	err = resourceUserRemoveTeams(resourceUserAddRemoveTeamsArgs{
-		client:        c,
-		email:         email,
-		userID:        userID,
-		teamsCurrent:  teamsCurrent,
-		teamsExpected: teamsExpected,
-	})
-	if err != nil {
-		l.Err(err).Send()
-		return diag.FromErr(err)
+		err = resourceUserRemoveTeams(resourceUserAddRemoveTeamsArgs{
+			client:        c,
+			email:         email,
+			userID:        userID,
+			teamsCurrent:  teamsCurrent,
+			teamsExpected: map[int]bool{},
+		})
+		if err != nil {
+			l.Err(err).Send()
+			return diag.FromErr(err)
+		}
 	}
 
 	d.SetId("")
 
 	l.Debug().Msg("Successfully deleted rollbar_user resource")
 	return nil
+}
+
+// resourceUserIDsToRemove returns the IDs of the users that lose access when the
+// resource is deleted. The ID in state and the email can point to different
+// users: a person who was deleted and registered again has a new ID, and a
+// person who changed their email is only found by the ID in state. The result is
+// a single 0 when there is no registered user, only invitations.
+func resourceUserIDsToRemove(c *client.RollbarAPIClient, email string, stateUserID int) ([]int, error) {
+	foundUserID, err := c.FindUserID(email)
+	if err != nil && err != client.ErrNotFound {
+		return nil, err
+	}
+	if stateUserID == 0 || stateUserID == foundUserID {
+		return []int{foundUserID}, nil
+	}
+	if foundUserID == 0 {
+		return []int{stateUserID}, nil
+	}
+	return []int{stateUserID, foundUserID}, nil
 }
 
 // getTeamIDs gets team IDs for a resource.

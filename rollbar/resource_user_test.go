@@ -36,6 +36,8 @@ import (
 const (
 	testUserID     = 238101
 	testTeamID     = 676971
+	oldUserID      = 111
+	oldTeamsURL    = client.DefaultBaseURL + "/api/1/user/111/teams"
 	usersURL       = client.DefaultBaseURL + "/api/1/users"
 	userTeamsURL   = client.DefaultBaseURL + "/api/1/user/238101/teams"
 	invitationsURL = client.DefaultBaseURL + "/api/1/invites"
@@ -127,6 +129,48 @@ func TestResourceUserDelete(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestResourceUserDeleteOldUserID checks that deleting a rollbar_user also
+// removes the user that has the email now, when state holds another user's ID.
+func TestResourceUserDeleteOldUserID(t *testing.T) {
+	oldMembershipURL := client.DefaultBaseURL + "/api/1/team/676971/user/111"
+	noTeams := jsonResult(map[string]interface{}{"teams": []client.Team{}})
+	tests := map[string]struct {
+		oldTeams    httpmock.Responder
+		oldRemovals int
+	}{
+		"old user deleted":                   {oldTeams: noTeams},
+		"old user still there, on that team": {oldTeams: userTeamsResponder(), oldRemovals: 1},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			meta := mockUserAPI(t)
+			httpmock.RegisterResponder("GET", oldTeamsURL, tc.oldTeams)
+			httpmock.RegisterResponder("DELETE", oldMembershipURL, jsonResult(nil))
+			d := userResourceData(t, "jane@example.com", oldUserID, testTeamID)
+
+			diags := resourceUserDelete(context.Background(), d, meta)
+
+			assert.False(t, diags.HasError())
+			assert.Empty(t, d.Id())
+			assert.Equal(t, 1, removals())
+			assert.Equal(t, tc.oldRemovals, httpmock.GetCallCountInfo()["DELETE "+oldMembershipURL])
+		})
+	}
+}
+
+// TestResourceUserDeleteEmailChanged checks that deleting a rollbar_user removes
+// the user in state when no user has the email any more.
+func TestResourceUserDeleteEmailChanged(t *testing.T) {
+	meta := mockUserAPI(t)
+	httpmock.RegisterResponder("GET", usersURL, jsonResult(map[string]interface{}{"users": []client.User{}}))
+	d := userResourceData(t, "old@example.com", testUserID, testTeamID)
+
+	diags := resourceUserDelete(context.Background(), d, meta)
+
+	assert.False(t, diags.HasError())
+	assert.Equal(t, 1, removals())
 }
 
 // TestResourceUserUpdateTeamLookupFails checks that an update that removes a team
