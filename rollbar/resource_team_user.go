@@ -191,7 +191,9 @@ func resourceTeamUserRead(_ context.Context, d *schema.ResourceData, meta interf
 			mustSet(d, "status", "registered")
 		case client.ErrNotFound:
 			l.Debug().Msg("No registered user found")
-			mustSet(d, "user_id", 0)
+			if stateUserID != 0 {
+				mustSet(d, "user_id", 0)
+			}
 			mustSet(d, "status", "invited")
 		default:
 			l.Err(err).Send()

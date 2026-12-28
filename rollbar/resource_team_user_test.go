@@ -144,3 +144,22 @@ func TestResourceTeamUserOldUserID(t *testing.T) {
 		})
 	}
 }
+
+// TestResourceTeamUserReadInvited checks that refreshing a rollbar_team_user
+// leaves user_id unset for a person who has not registered.
+func TestResourceTeamUserReadInvited(t *testing.T) {
+	const teamInvitesURL = client.DefaultBaseURL + "/api/1/team/676971/invites"
+	meta := mockUserAPI(t)
+	httpmock.RegisterResponder("GET", usersURL, jsonResult(map[string]interface{}{"users": []client.User{}}))
+	httpmock.RegisterResponder("GET", teamInvitesURL, jsonResult([]client.Invitation{}))
+	d := schema.TestResourceDataRaw(t, resourceTeamUser().Schema, map[string]interface{}{
+		"team_id": testTeamID,
+		"email":   "jane@example.com",
+	})
+	d.SetId(teamUserID(testTeamID, "jane@example.com"))
+
+	assert.False(t, resourceTeamUserRead(context.Background(), d, meta).HasError())
+
+	assert.NotEmpty(t, d.Id())
+	assert.NotContains(t, d.State().Attributes, "user_id")
+}
