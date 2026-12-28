@@ -81,6 +81,7 @@ func providerConfigureTest(ctx context.Context, d *schema.ResourceData) (interfa
 	projectToken := d.Get(projectKeyToken).(string)
 	baseURL := d.Get(schemaKeyBaseURL).(string)
 	c := client.NewTestClient(baseURL, token)
+	c.Resty.SetTransport(keepUsersInAccount{})
 	pc := client.NewTestClient(baseURL, projectToken)
 	return map[string]*client.RollbarAPIClient{schemaKeyToken: c, projectKeyToken: pc}, diags
 }
