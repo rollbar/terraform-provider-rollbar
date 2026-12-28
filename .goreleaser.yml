@@ -22,6 +22,9 @@ builds:
   ignore:
     - goos: darwin
       goarch: '386'
+    # Go 1.26 removed this port.
+    - goos: windows
+      goarch: arm
   binary: '{{ .ProjectName }}_v{{ .Version }}'
 archives:
 - format: zip
