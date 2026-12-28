@@ -80,6 +80,7 @@ func resourceNotification() *schema.Resource {
 				Description: "Channel",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true, // the API can't move a rule to another channel
 			},
 			"rule": {
 				Description: "Human readable name for the rule",
