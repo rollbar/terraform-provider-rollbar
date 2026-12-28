@@ -99,6 +99,10 @@ func (s *Suite) TestUserIDFromEmail() {
 	s.Nil(err)
 	s.Equal(expected, actual)
 
+	actual, err = s.client.FindUserID("Jason.McVetta@Gmail.com")
+	s.Nil(err)
+	s.Equal(expected, actual)
+
 	_, err = s.client.FindUserID("fake email")
 	s.Equal(ErrNotFound, err)
 
