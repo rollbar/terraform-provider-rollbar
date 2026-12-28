@@ -74,7 +74,7 @@ Argument Reference
 The following arguments are supported:
 
 * `project_id` - (Optional) The Rollbar project ID. When set, the account access token (`api_key`) is used with this project ID instead of requiring a separate project access token (`project_api_key`).
-* `channel` - (Required) The notification channel (eg. `slack`, `pagerduty`, `email`, `webhook`) to configure a notification rule(s) for. Changing this replaces the rule.
+* `channel` - (Required) The notification channel (eg. `slack`, `pagerduty`, `email`, `webhook`) to configure a notification rule(s) for. Changing this replaces the rule. To keep the old rule if Rollbar refuses the new one, set `create_before_destroy = true` in the resource's `lifecycle` block.
 * `rule` - (Required) An array of expression configurations for notification rules.  Structure is [documented below](#nested_rule)
 * `config` - (Required) An array of configurations for notification rules.  Structure is [documented below](#nested_config)
 
