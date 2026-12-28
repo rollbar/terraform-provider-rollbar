@@ -50,7 +50,8 @@ func (s *AccSuite) TestServiceLinkCreate() {
 	`
 
 	config := fmt.Sprintf(tmpl, s.randName)
-	resource.ParallelTest(s.T(), resource.TestCase{
+	// Not parallel: the test account may have room for only one more service link
+	resource.Test(s.T(), resource.TestCase{
 		PreCheck:     func() { s.preCheck() },
 		Providers:    s.providers,
 		CheckDestroy: nil,
@@ -85,7 +86,8 @@ func (s *AccSuite) TestServiceLinkUpdate() {
        }
 	`
 	config2 := fmt.Sprintf(tmpl2, s.randName)
-	resource.ParallelTest(s.T(), resource.TestCase{
+	// Not parallel: the test account may have room for only one more service link
+	resource.Test(s.T(), resource.TestCase{
 		PreCheck:     func() { s.preCheck() },
 		Providers:    s.providers,
 		CheckDestroy: nil,

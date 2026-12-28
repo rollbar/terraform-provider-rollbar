@@ -23,6 +23,7 @@
 package test2
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -221,20 +222,33 @@ func (s *AccSuite) TestNotificationUpdate() {
 
 func (s *AccSuite) TestNotificationCreateSpecialEmail() {
 	notificationResourceName := "rollbar_notification.email_notification"
+	teamName := fmt.Sprintf("%s-team-0", s.randName)
 	// language=hcl
-	config := `
+	tmpl := `
+       resource "rollbar_team" "test_team" {
+          name = "%s"
+       }
+
+       resource "rollbar_project" "test_project" {
+          name     = "%s"
+          team_ids = [rollbar_team.test_team.id]
+       }
+
        resource "rollbar_notification" "email_notification" {
+          project_id = rollbar_project.test_project.id
           rule  {
              trigger = "daily_summary"
           }
           channel = "email"
           config  {
+             teams = [rollbar_team.test_team.name]
 	         summary_time = 2
 	         min_item_level = "critical"
              send_only_if_data = true
 			 environments = ["production", "staging"]
           }
        }`
+	config := fmt.Sprintf(tmpl, teamName, s.randName)
 
 	resource.ParallelTest(s.T(), resource.TestCase{
 		PreCheck:     func() { s.preCheck() },
@@ -247,6 +261,7 @@ func (s *AccSuite) TestNotificationCreateSpecialEmail() {
 					s.checkResourceStateSanity(notificationResourceName),
 					resource.TestCheckResourceAttr(notificationResourceName, "channel", "email"),
 					resource.TestCheckResourceAttr(notificationResourceName, "rule.0.trigger", "daily_summary"),
+					resource.TestCheckResourceAttr(notificationResourceName, "config.0.teams.0", teamName),
 					resource.TestCheckResourceAttr(notificationResourceName, "config.0.summary_time", "2"),
 					resource.TestCheckResourceAttr(notificationResourceName, "config.0.min_item_level", "critical"),
 					resource.TestCheckResourceAttr(notificationResourceName, "config.0.send_only_if_data", "true"),
