@@ -22,6 +22,9 @@ builds:
   ignore:
     - goos: darwin
       goarch: '386'
+    # Go 1.26 removed support for 32-bit Windows on ARM.
+    - goos: windows
+      goarch: arm
   binary: '{{ .ProjectName }}_v{{ .Version }}'
 archives:
 - format: zip
